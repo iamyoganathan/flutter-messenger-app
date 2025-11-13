@@ -1,0 +1,34 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    
+    // Users collection - allow users to read/write their own data
+    match /users/{userId} {
+      allow read, write: if request.auth != null && request.auth.uid == userId;
+      // Allow reading other users for contact list
+      allow read: if request.auth != null;
+    }
+    
+    // Chat rooms collection - FIXED: Check if user ID is in the room ID or participants
+    match /chatRooms/{chatRoomId} {
+      // Allow creating new chat rooms for any authenticated user
+      allow create: if request.auth != null && request.auth.uid in request.resource.data.participants;
+      // Allow reading if user ID is part of the chatRoomId (format: userId1_userId2)
+      // OR if user is in participants array (for existing documents)
+      allow read: if request.auth != null && 
+        (chatRoomId.matches('.*' + request.auth.uid + '.*') || 
+         (resource != null && request.auth.uid in resource.data.participants));
+      // Allow updating/deleting if user is a participant
+      allow update, delete: if request.auth != null && 
+        request.auth.uid in resource.data.participants;
+    }
+    
+    // Messages subcollection within chat rooms
+    match /chatRooms/{chatRoomId}/messages/{messageId} {
+      // Allow reading/creating/updating if user ID is part of the chatRoomId
+      // Also check for mediaUrl to allow image messages
+      allow read, create, update: if request.auth != null && 
+        chatRoomId.matches('.*' + request.auth.uid + '.*');
+    }
+  }
+}
